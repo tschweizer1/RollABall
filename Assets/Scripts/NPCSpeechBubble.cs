@@ -3,35 +3,53 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 
 /// <summary>
-/// Shows a text bubble above this NPC when the player presses the interact key
-/// (default E) while close enough. The bubble fades in, then fades out when the
-/// player walks away, presses the key again (optional), or a timer runs out (optional).
-/// The bubble is positioned in WORLD space above the NPC, so it never follows
-/// the camera or the player.
+/// NPC interaction: when the player is close, a small "Press E" prompt fades in
+/// above the NPC. Pressing the interact key (default E) swaps the prompt for the
+/// NPC's text bubble. The bubble fades out when the player walks away, presses
+/// the key again (optional), or a timer runs out (optional).
+/// Both the prompt and the bubble are positioned in WORLD space above the NPC,
+/// so they never follow the camera or the player.
 ///
 /// Setup:
 ///  1. Put this script on the NPC.
-///  2. Make a GameObject "Bubble" with a SpriteRenderer (your bubble sprite).
-///     It can be a child of the NPC or anywhere in the scene.
-///  3. Under Bubble, add a TextMeshPro - Text component (the 3D one, NOT the
-///     UI / Canvas one) for the words, and position it over the bubble.
-///  4. Assign Bubble Root, Bubble Sprite and Bubble Text below. Tag your player
-///     "Player" (or drag the player Transform into the Player field).
+///  2. Bubble: a GameObject with a SpriteRenderer (your bubble sprite) and, under
+///     it, a TextMeshPro - Text (the 3D one, NOT the UI / Canvas one).
+///  3. Prompt (optional): a GameObject with a SpriteRenderer (e.g. a key icon)
+///     and/or a TextMeshPro - Text. Either one alone is fine.
+///  4. Assign the references below. Tag your player "Player" (or drag the
+///     player Transform into the Player field).
 /// </summary>
 public class NPCTextBubble : MonoBehaviour
 {
     [Header("References")]
     [SerializeField] private Transform player;
+
+    [Header("Bubble")]
     [Tooltip("The parent object of the bubble (the object holding the SpriteRenderer). This is what gets placed above the NPC.")]
     [SerializeField] private Transform bubbleRoot;
     [Tooltip("The sprite that forms the bubble background.")]
     [SerializeField] private SpriteRenderer bubbleSprite;
     [Tooltip("The text shown on the bubble (TextMeshPro 3D text component).")]
     [SerializeField] private TMP_Text bubbleText;
+    [Tooltip("Where the bubble sits relative to the NPC, in world units.")]
+    [SerializeField] private Vector2 bubbleOffset = new Vector2(0f, 1.5f);
+    [TextArea(2, 5)]
+    [SerializeField] private string message = "Hello there!";
+
+    [Header("Interact Prompt (\"Press E\")")]
+    [Tooltip("Parent object of the prompt. Leave empty to disable the prompt.")]
+    [SerializeField] private Transform promptRoot;
+    [Tooltip("Optional sprite for the prompt, such as a key icon.")]
+    [SerializeField] private SpriteRenderer promptSprite;
+    [Tooltip("Optional text for the prompt (TextMeshPro 3D text component).")]
+    [SerializeField] private TMP_Text promptText;
+    [Tooltip("Use {key} to insert the interact key's name.")]
+    [SerializeField] private string promptMessage = "Press {key}";
+    [SerializeField] private Vector2 promptOffset = new Vector2(0f, 1.5f);
 
     [Header("Interaction")]
     [SerializeField] private Key interactKey = Key.E;
-    [Tooltip("Player must be within this distance for the key to open the bubble.")]
+    [Tooltip("Player must be within this distance to see the prompt and open the bubble.")]
     [SerializeField] private float interactDistance = 2.5f;
     [Tooltip("Bubble fades out when the player gets farther than this. Keep it >= Interact Distance.")]
     [SerializeField] private float hideDistance = 3.5f;
@@ -40,24 +58,18 @@ public class NPCTextBubble : MonoBehaviour
     [Tooltip("Close the bubble automatically after this many seconds. 0 = stay open until the player leaves.")]
     [SerializeField] private float autoHideSeconds = 0f;
 
-    [Header("Position")]
-    [Tooltip("Where the bubble sits relative to the NPC, in world units.")]
-    [SerializeField] private Vector2 bubbleOffset = new Vector2(0f, 1.5f);
-
-    [Header("Text")]
-    [TextArea(2, 5)]
-    [SerializeField] private string message = "Hello there!";
-
     [Header("Fade")]
     [SerializeField] private float fadeInTime = 0.3f;
     [SerializeField] private float fadeOutTime = 0.5f;
     [Range(0f, 1f)]
     [SerializeField] private float maxAlpha = 1f;
 
-    private float alpha;
+    private float bubbleAlpha;
+    private float promptAlpha;
     private bool bubbleOpen;
     private float openTimer;
     private Vector3 bubbleStartScale;
+    private Vector3 promptStartScale;
 
     private void Awake()
     {
@@ -67,31 +79,28 @@ public class NPCTextBubble : MonoBehaviour
             if (p != null) player = p.transform;
         }
 
-        if (bubbleRoot == null && bubbleSprite != null)
-        {
-            bubbleRoot = bubbleSprite.transform;
-        }
+        if (bubbleRoot == null && bubbleSprite != null) bubbleRoot = bubbleSprite.transform;
+        if (promptRoot == null && promptSprite != null) promptRoot = promptSprite.transform;
+        if (promptRoot == null && promptText != null) promptRoot = promptText.transform;
 
-        if (bubbleRoot != null)
-        {
-            bubbleStartScale = bubbleRoot.localScale;
-        }
+        if (bubbleRoot != null) bubbleStartScale = bubbleRoot.localScale;
+        if (promptRoot != null) promptStartScale = promptRoot.localScale;
 
         if (bubbleText != null)
         {
             bubbleText.text = message;
-
-            // Make sure the text renders in front of the bubble sprite.
-            Renderer textRenderer = bubbleText.GetComponent<Renderer>();
-            if (textRenderer != null && bubbleSprite != null)
-            {
-                textRenderer.sortingLayerID = bubbleSprite.sortingLayerID;
-                textRenderer.sortingOrder = bubbleSprite.sortingOrder + 1;
-            }
+            SortTextAboveSprite(bubbleText, bubbleSprite);
         }
 
-        ApplyAlpha(0f);
-        PlaceBubble();
+        if (promptText != null)
+        {
+            promptText.text = promptMessage.Replace("{key}", interactKey.ToString());
+            SortTextAboveSprite(promptText, promptSprite);
+        }
+
+        ApplyAlpha(bubbleSprite, bubbleText, 0f);
+        ApplyAlpha(promptSprite, promptText, 0f);
+        PlaceAll();
     }
 
     private void Update()
@@ -118,21 +127,17 @@ public class NPCTextBubble : MonoBehaviour
             else if (autoHideSeconds > 0f && openTimer >= autoHideSeconds) bubbleOpen = false;
         }
 
-        float target = bubbleOpen ? maxAlpha : 0f;
-        float time = bubbleOpen ? fadeInTime : fadeOutTime;
-        float step = time > 0f ? maxAlpha * Time.deltaTime / time : maxAlpha;
+        // Prompt shows when the player is close and the bubble isn't open.
+        bool showPrompt = !bubbleOpen && distance <= interactDistance;
 
-        if (!Mathf.Approximately(alpha, target))
-        {
-            alpha = Mathf.MoveTowards(alpha, target, step);
-            ApplyAlpha(alpha);
-        }
+        bubbleAlpha = FadeToward(bubbleAlpha, bubbleOpen, bubbleSprite, bubbleText);
+        promptAlpha = FadeToward(promptAlpha, showPrompt, promptSprite, promptText);
     }
 
-    // LateUpdate so the bubble follows the NPC after it has moved this frame.
+    // LateUpdate so the bubble and prompt follow the NPC after it has moved this frame.
     private void LateUpdate()
     {
-        PlaceBubble();
+        PlaceAll();
     }
 
     /// <summary>Change the message at runtime (e.g. from dialogue or quest scripts).</summary>
@@ -142,41 +147,66 @@ public class NPCTextBubble : MonoBehaviour
         if (bubbleText != null) bubbleText.text = message;
     }
 
-    private void PlaceBubble()
+    private float FadeToward(float current, bool visible, SpriteRenderer sprite, TMP_Text text)
     {
-        if (bubbleRoot == null) return;
+        float target = visible ? maxAlpha : 0f;
+        if (Mathf.Approximately(current, target)) return current;
 
-        // World-space position above the NPC (keeps the bubble's own Z).
-        Vector3 pos = transform.position + (Vector3)bubbleOffset;
-        pos.z = bubbleRoot.position.z;
-        bubbleRoot.position = pos;
+        float time = visible ? fadeInTime : fadeOutTime;
+        float step = time > 0f ? maxAlpha * Time.deltaTime / time : maxAlpha;
+        current = Mathf.MoveTowards(current, target, step);
+        ApplyAlpha(sprite, text, current);
+        return current;
+    }
 
-        // Keep the bubble upright and un-mirrored even if the NPC rotates or flips.
-        bubbleRoot.rotation = Quaternion.identity;
-        if (bubbleRoot.parent != null)
+    private void PlaceAll()
+    {
+        PlaceAbove(bubbleRoot, bubbleOffset, bubbleStartScale);
+        PlaceAbove(promptRoot, promptOffset, promptStartScale);
+    }
+
+    private void PlaceAbove(Transform root, Vector2 offset, Vector3 startScale)
+    {
+        if (root == null) return;
+
+        // World-space position above the NPC (keeps the object's own Z).
+        Vector3 pos = transform.position + (Vector3)offset;
+        pos.z = root.position.z;
+        root.position = pos;
+
+        // Keep it upright and un-mirrored even if the NPC rotates or flips.
+        root.rotation = Quaternion.identity;
+        if (root.parent != null)
         {
-            float parentSign = Mathf.Sign(bubbleRoot.parent.lossyScale.x);
-            bubbleRoot.localScale = new Vector3(
-                Mathf.Abs(bubbleStartScale.x) * parentSign,
-                bubbleStartScale.y,
-                bubbleStartScale.z);
+            float parentSign = Mathf.Sign(root.parent.lossyScale.x);
+            root.localScale = new Vector3(Mathf.Abs(startScale.x) * parentSign, startScale.y, startScale.z);
         }
     }
 
-    private void ApplyAlpha(float a)
+    private static void SortTextAboveSprite(TMP_Text text, SpriteRenderer sprite)
     {
-        if (bubbleSprite != null)
+        Renderer textRenderer = text.GetComponent<Renderer>();
+        if (textRenderer != null && sprite != null)
         {
-            Color c = bubbleSprite.color;
+            textRenderer.sortingLayerID = sprite.sortingLayerID;
+            textRenderer.sortingOrder = sprite.sortingOrder + 1;
+        }
+    }
+
+    private static void ApplyAlpha(SpriteRenderer sprite, TMP_Text text, float a)
+    {
+        if (sprite != null)
+        {
+            Color c = sprite.color;
             c.a = a;
-            bubbleSprite.color = c;
+            sprite.color = c;
         }
 
-        if (bubbleText != null)
+        if (text != null)
         {
-            Color c = bubbleText.color;
+            Color c = text.color;
             c.a = a;
-            bubbleText.color = c;
+            text.color = c;
         }
     }
 
@@ -189,5 +219,7 @@ public class NPCTextBubble : MonoBehaviour
 
         Gizmos.color = Color.yellow;
         Gizmos.DrawWireSphere(transform.position + (Vector3)bubbleOffset, 0.15f);
+        Gizmos.color = Color.cyan;
+        Gizmos.DrawWireSphere(transform.position + (Vector3)promptOffset, 0.15f);
     }
 }
