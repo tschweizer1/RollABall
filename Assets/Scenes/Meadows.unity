@@ -266,6 +266,10 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 3769409267851783241, guid: 04420c14f47387b418c7bed78b8273f9, type: 3}
+      propertyPath: orthographic size
+      value: 33.75
+      objectReference: {fileID: 0}
     - target: {fileID: 4594836172293353835, guid: 04420c14f47387b418c7bed78b8273f9, type: 3}
       propertyPath: m_Name
       value: Pixel Perfect Camera
@@ -7670,6 +7674,7 @@ GameObject:
   m_Component:
   - component: {fileID: 979806937}
   - component: {fileID: 979806936}
+  - component: {fileID: 979806938}
   m_Layer: 0
   m_Name: CloudSpawner
   m_TagString: Untagged
@@ -7692,10 +7697,10 @@ MonoBehaviour:
   cloudPrefabs:
   - {fileID: 101217415322627279, guid: 634fe62b75b8f8e4faed00a580d135ad, type: 3}
   - {fileID: 7503570033460520755, guid: a057202f9b68c364d85395e66d3558a0, type: 3}
-  spawnAreaCenter: {x: -75, y: 29}
-  spawnAreaSize: {x: 2, y: 21.4}
-  despawnAreaCenter: {x: 202.6, y: 29}
-  despawnAreaSize: {x: 559.1, y: 18.51}
+  spawnAreaCenter: {x: -75, y: 40}
+  spawnAreaSize: {x: 2, y: 30}
+  despawnAreaCenter: {x: 202.6, y: 40}
+  despawnAreaSize: {x: 559.1, y: 30}
   moveDirection: {x: 1, y: 0}
   speedRange: {x: 0.3, y: 1}
   speedMultiplier: 1
@@ -7722,6 +7727,20 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &979806938
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 979806935}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 13eb5284e5f03224bab8ec268be8b6f2, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ForegroundScrolling
+  cameraTransform: {fileID: 2041561826}
+  parallaxMultiplier: 0.3
 --- !u!1 &1226609825
 GameObject:
   m_ObjectHideFlags: 0
